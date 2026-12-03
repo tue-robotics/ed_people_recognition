@@ -1,0 +1,42 @@
+#include "ed_people_recognition/person_image.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace ed_people_recognition
+{
+
+bool personImageBox(const std::vector<image_recognition_msgs::Recognition>& body_parts, int image_width,
+                    int image_height, double margin, int min_margin_pixels, cv::Rect& box)
+{
+    if (body_parts.empty() || image_width <= 0 || image_height <= 0)
+        return false;
+
+    int x_min = std::numeric_limits<int>::max(), y_min = std::numeric_limits<int>::max();
+    int x_max = std::numeric_limits<int>::min(), y_max = std::numeric_limits<int>::min();
+    for (const image_recognition_msgs::Recognition& part : body_parts)
+    {
+        x_min = std::min(x_min, static_cast<int>(part.roi.x_offset));
+        y_min = std::min(y_min, static_cast<int>(part.roi.y_offset));
+        x_max = std::max(x_max, static_cast<int>(part.roi.x_offset + part.roi.width));
+        y_max = std::max(y_max, static_cast<int>(part.roi.y_offset + part.roi.height));
+    }
+    // A person is in the image when their keypoints are; the margin alone does not bring them in
+    if (x_min >= image_width || y_min >= image_height || x_max < 0 || y_max < 0)
+        return false;
+
+    int dx = std::max(min_margin_pixels, static_cast<int>(std::lround(margin * (x_max - x_min))));
+    int dy = std::max(min_margin_pixels, static_cast<int>(std::lround(margin * (y_max - y_min))));
+    x_min = std::max(0, x_min - dx);
+    y_min = std::max(0, y_min - dy);
+    x_max = std::min(image_width, x_max + dx);
+    y_max = std::min(image_height, y_max + dy);
+    if (x_max <= x_min || y_max <= y_min)
+        return false;
+
+    box = cv::Rect(x_min, y_min, x_max - x_min, y_max - y_min);
+    return true;
+}
+
+}  // namespace ed_people_recognition

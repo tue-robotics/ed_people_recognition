@@ -5,14 +5,21 @@ add_compile_options(-Wall -Werror=all)
 add_compile_options(-Wextra -Werror=extra)
 
 find_package(catkin REQUIRED COMPONENTS
+  cv_bridge
   ed
   ${PROJECT_NAME}_msgs
+  image_geometry
+  image_recognition_msgs
   people_recognition_msgs
+  rgbd
   roscpp
+  sensor_msgs
 )
 
 catkin_package(
-  CATKIN_DEPENDS ed ${PROJECT_NAME}_msgs people_recognition_msgs roscpp
+  INCLUDE_DIRS include
+  LIBRARIES ${PROJECT_NAME}_person_image
+  CATKIN_DEPENDS cv_bridge ed ${PROJECT_NAME}_msgs image_geometry image_recognition_msgs people_recognition_msgs rgbd roscpp sensor_msgs
 )
 
 include_directories(
@@ -21,11 +28,17 @@ include_directories(
   ${catkin_INCLUDE_DIRS}
 )
 
+add_library(${PROJECT_NAME}_person_image
+  src/person_image.cpp
+)
+target_link_libraries(${PROJECT_NAME}_person_image ${catkin_LIBRARIES})
+add_dependencies(${PROJECT_NAME}_person_image ${catkin_EXPORTED_TARGETS})
+
 add_library(${PROJECT_NAME}_plugin
   src/people_recognition_plugin.cpp
 )
 
-target_link_libraries(${PROJECT_NAME}_plugin ${catkin_LIBRARIES})
+target_link_libraries(${PROJECT_NAME}_plugin ${PROJECT_NAME}_person_image ${catkin_LIBRARIES})
 add_dependencies(${PROJECT_NAME}_plugin ${catkin_EXPORTED_TARGETS})
 
 # ------------------------------------------------------------------------------------------------
@@ -38,7 +51,12 @@ install(
 )
 
 install(
-  TARGETS ${PROJECT_NAME}_plugin
+  DIRECTORY include/
+  DESTINATION ${CATKIN_GLOBAL_INCLUDE_DESTINATION}
+)
+
+install(
+  TARGETS ${PROJECT_NAME}_person_image ${PROJECT_NAME}_plugin
   ARCHIVE DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION}
   LIBRARY DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION}
   RUNTIME DESTINATION ${CATKIN_GLOBAL_BIN_DESTINATION}
@@ -51,4 +69,7 @@ install(
 if (CATKIN_ENABLE_TESTING)
   find_package(catkin_lint_cmake REQUIRED)
   catkin_add_catkin_lint_test("-W2 --ignore HEADER_OUTSIDE_PACKAGE_INCLUDE_PATH")
+
+  catkin_add_gtest(test_person_image test/test_person_image.cpp)
+  target_link_libraries(test_person_image ${PROJECT_NAME}_person_image ${catkin_LIBRARIES})
 endif()

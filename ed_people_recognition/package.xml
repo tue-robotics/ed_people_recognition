@@ -13,12 +13,18 @@
 
   <buildtool_depend>catkin</buildtool_depend>
 
+  <depend>cv_bridge</depend>
   <depend>ed</depend>
   <depend>ed_people_recognition_msgs</depend>
+  <depend>image_geometry</depend>
+  <depend>image_recognition_msgs</depend>
   <depend>people_recognition_msgs</depend>
+  <depend>rgbd</depend>
   <depend>roscpp</depend>
+  <depend>sensor_msgs</depend>
 
   <test_depend>catkin_lint_cmake</test_depend>
+  <test_depend>rosunit</test_depend>
 
   <export>
     <ed plugin="${prefix}/plugins.xml" />

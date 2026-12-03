@@ -1,6 +1,10 @@
 #include "ed_people_recognition/people_recognition_plugin.h"
+#include "ed_people_recognition/person_image.h"
 
+#include <cv_bridge/cv_bridge.h>
 #include <ed/entity.h>
+#include <ed/mask.h>
+#include <ed/measurement.h>
 #include <ed/update_request.h>
 #include <ed/world_model.h>
 #include <tue/config/reader.h>
@@ -12,6 +16,57 @@
 
 #include <geolib/ros/msg_conversions.h>
 #include <geolib/math_types.h>
+
+#include <image_geometry/pinhole_camera_model.h>
+#include <rgbd/image.h>
+#include <sensor_msgs/image_encodings.h>
+
+namespace
+{
+
+//! Margin around a person's keypoints in their image, as a part of the box's size, and at least this many pixels
+const double PERSON_IMAGE_MARGIN = 0.1;
+const int PERSON_IMAGE_MARGIN_PIXELS = 8;
+
+/**
+ * @brief The request's camera images as an rgbd::Image, for the people's measurements; nullptr when they cannot be
+ * converted (then the people get no measurement, the rest of the request is not affected).
+ */
+rgbd::ImagePtr toRgbdImage(const ed_people_recognition_msgs::EdRecognizePeople::Request& req)
+{
+    try
+    {
+        cv::Mat rgb = cv_bridge::toCvCopy(req.image_rgb, sensor_msgs::image_encodings::BGR8)->image;
+        cv::Mat depth = cv_bridge::toCvCopy(req.image_depth)->image;
+        if (depth.type() == CV_16UC1)  // millimetres -> metres, as rgbd keeps depth
+            depth.convertTo(depth, CV_32FC1, 0.001);
+        image_geometry::PinholeCameraModel cam_model;
+        cam_model.fromCameraInfo(req.camera_info_depth);
+        return rgbd::ImagePtr(new rgbd::Image(rgb, depth, cam_model, req.image_rgb.header.frame_id,
+                                              req.image_rgb.header.stamp.toSec()));
+    }
+    catch (const std::exception& e)
+    {
+        ROS_ERROR_STREAM("[ED People Recognition]: the camera images cannot be kept with the people: " << e.what());
+        return rgbd::ImagePtr();
+    }
+}
+
+/**
+ * @brief The mask of a box in an image; at a quarter of the resolution when the image allows it (ED's ImageMask
+ * scales a point to a block), so that a large person costs few points.
+ */
+ed::ImageMask boxMask(const cv::Rect& box, int image_width, int image_height)
+{
+    int factor = (image_width % 4 == 0 && image_height % 4 == 0) ? 4 : 1;
+    ed::ImageMask mask(image_width / factor, image_height / factor);
+    for (int y = box.y / factor; y < (box.y + box.height + factor - 1) / factor; ++y)
+        for (int x = box.x / factor; x < (box.x + box.width + factor - 1) / factor; ++x)
+            mask.addPoint(cv::Point2i(x, y));
+    return mask;
+}
+
+}  // namespace
 
 
 void VectorOfStringToStringOfVector(const std::vector<std::string>& vector, std::string& string)
@@ -106,6 +161,10 @@ bool PeopleRecognitionPlugin::srvEdRecognizePeople(const ed_people_recognition_m
 
     ROS_DEBUG_STREAM("[ED People Recognition]: received recognition of " << res_3d.people.size() << " people");
 
+    // Each person keeps the camera image, masked by the box of their keypoints, as their measurement: ED's
+    // get_entity_info then gives their picture, e.g. for a vision-language model (LLM_PLANNING_DISCUSSION.md 37q)
+    rgbd::ImagePtr image = res_3d.people.empty() ? rgbd::ImagePtr() : toRgbdImage(req);
+
     for (auto it = world_->begin(); it != world_->end(); ++it)
     {
         const ed::EntityConstPtr& e = *it;
@@ -152,6 +211,16 @@ bool PeopleRecognitionPlugin::srvEdRecognizePeople(const ed_people_recognition_m
         person_pose.t = person_pose_tf * person_pose.t;
 
         update_req_->setPose(id_string, person_pose);
+
+        cv::Rect box;
+        if (image && ed_people_recognition::personImageBox(it->body_parts_pose, image->getRGBImage().cols, image->getRGBImage().rows,
+                                    PERSON_IMAGE_MARGIN, PERSON_IMAGE_MARGIN_PIXELS, box))
+        {
+            geo::Pose3D sensor_pose = person_pose_tf;
+            sensor_pose.R = sensor_pose.R * geo::Matrix3(1, 0, 0, 0, -1, 0, 0, 0, -1);  // optical frame -> geolib
+            update_req_->addMeasurement(id_string, ed::MeasurementConstPtr(new ed::Measurement(
+                image, boxMask(box, image->getRGBImage().cols, image->getRGBImage().rows), sensor_pose)));
+        }
 
 //        std_msgs/Header header
 //          uint32 seq
