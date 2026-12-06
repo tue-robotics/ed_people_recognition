@@ -39,4 +39,14 @@ bool personImageBox(const std::vector<image_recognition_msgs::Recognition>& body
     return true;
 }
 
+ed::ImageMask boxMask(const cv::Rect& box, int image_width, int image_height)
+{
+    int factor = (image_width % 4 == 0 && image_height % 4 == 0) ? 4 : 1;
+    ed::ImageMask mask(image_width / factor, image_height / factor);
+    for (int y = box.y / factor; y < (box.y + box.height + factor - 1) / factor; ++y)
+        for (int x = box.x / factor; x < (box.x + box.width + factor - 1) / factor; ++x)
+            mask.addPoint(cv::Point2i(x, y));
+    return mask;
+}
+
 }  // namespace ed_people_recognition

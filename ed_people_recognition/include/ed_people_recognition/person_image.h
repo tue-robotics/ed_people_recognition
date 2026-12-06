@@ -1,6 +1,7 @@
 #ifndef ED_PEOPLE_RECOGNITION_PERSON_IMAGE_H_
 #define ED_PEOPLE_RECOGNITION_PERSON_IMAGE_H_
 
+#include <ed/mask.h>
 #include <image_recognition_msgs/Recognition.h>
 #include <opencv2/core.hpp>
 
@@ -26,6 +27,19 @@ namespace ed_people_recognition
  */
 bool personImageBox(const std::vector<image_recognition_msgs::Recognition>& body_parts, int image_width,
                     int image_height, double margin, int min_margin_pixels, cv::Rect& box);
+
+/**
+ * @brief The mask of a box in an image, as a person's measurement keeps it; at a quarter of the resolution when the
+ * image's size allows it (ED's ImageMask scales a point to a block), so that a large person costs few points.
+ *
+ * Example: box cv::Rect(10, 20, 8, 4) in a 640 x 480 image -> a 160 x 120 mask with the points (2..4, 5)
+ *
+ * @param box the box, inside the image
+ * @param image_width width of the image
+ * @param image_height height of the image
+ * @return the mask; it covers the whole box, rounded out to the mask's blocks
+ */
+ed::ImageMask boxMask(const cv::Rect& box, int image_width, int image_height);
 
 }  // namespace ed_people_recognition
 

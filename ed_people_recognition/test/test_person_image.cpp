@@ -2,6 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <set>
+#include <utility>
+
+using ed_people_recognition::boxMask;
 using ed_people_recognition::personImageBox;
 
 image_recognition_msgs::Recognition part(int x, int y, int width = 0, int height = 0)
@@ -40,6 +44,66 @@ TEST(PersonImageBox, OutsideTheImageNoBox)
 {
     cv::Rect box;
     EXPECT_FALSE(personImageBox({part(700, 500), part(720, 560)}, 640, 480, 0.1, 8, box));
+}
+
+TEST(PersonImageBox, OneKeypointGetsTheMinimumMarginAroundIt)
+{
+    cv::Rect box;
+    ASSERT_TRUE(personImageBox({part(100, 100)}, 640, 480, 0.1, 8, box));
+    EXPECT_EQ(cv::Rect(92, 92, 16, 16), box);
+}
+
+TEST(PersonImageBox, KeypointsPastTheRightAndBottomEdgeAreClipped)
+{
+    cv::Rect box;
+    ASSERT_TRUE(personImageBox({part(600, 400), part(700, 520)}, 640, 480, 0.1, 8, box));
+    EXPECT_EQ(cv::Rect(590, 388, 50, 92), box);
+}
+
+/** The full-resolution pixels a mask covers in an image of this width */
+std::set<std::pair<int, int>> pixels(const ed::ImageMask& mask, int image_width)
+{
+    std::set<std::pair<int, int>> covered;
+    for (ed::ImageMask::const_iterator it = mask.begin(image_width); it != mask.end(); ++it)
+        covered.insert({it().x, it().y});
+    return covered;
+}
+
+/** Whether every pixel of the box is covered, and every covered pixel is inside the image */
+void expectCovers(const std::set<std::pair<int, int>>& covered, const cv::Rect& box, int width, int height)
+{
+    for (int y = box.y; y < box.y + box.height; ++y)
+        for (int x = box.x; x < box.x + box.width; ++x)
+            EXPECT_TRUE(covered.count({x, y})) << x << ", " << y;
+    for (const auto& p : covered)
+        EXPECT_TRUE(p.first >= 0 && p.first < width && p.second >= 0 && p.second < height)
+            << p.first << ", " << p.second;
+}
+
+TEST(BoxMask, AtAQuarterOfTheResolutionTheBoxIsRoundedOutToBlocks)
+{
+    cv::Rect box(10, 20, 8, 4);
+    ed::ImageMask mask = boxMask(box, 640, 480);
+    EXPECT_EQ(160, mask.width());
+    std::set<std::pair<int, int>> covered = pixels(mask, 640);
+    expectCovers(covered, box, 640, 480);
+    EXPECT_EQ(3u * 16u, covered.size());  // blocks x 2..4, y 5: pixels x 8..19, y 20..23
+}
+
+TEST(BoxMask, AnImageNotDivisibleByFourKeepsItsResolution)
+{
+    cv::Rect box(10, 20, 8, 4);
+    ed::ImageMask mask = boxMask(box, 642, 481);
+    EXPECT_EQ(642, mask.width());
+    std::set<std::pair<int, int>> covered = pixels(mask, 642);
+    expectCovers(covered, box, 642, 481);
+    EXPECT_EQ(32u, covered.size());
+}
+
+TEST(BoxMask, ABoxAtTheCornerStaysInsideTheImage)
+{
+    cv::Rect box(630, 470, 10, 10);
+    expectCovers(pixels(boxMask(box, 640, 480), 640), box, 640, 480);
 }
 
 int main(int argc, char** argv)

@@ -53,20 +53,6 @@ rgbd::ImagePtr toRgbdImage(const ed_people_recognition_msgs::EdRecognizePeople::
     }
 }
 
-/**
- * @brief The mask of a box in an image; at a quarter of the resolution when the image allows it (ED's ImageMask
- * scales a point to a block), so that a large person costs few points.
- */
-ed::ImageMask boxMask(const cv::Rect& box, int image_width, int image_height)
-{
-    int factor = (image_width % 4 == 0 && image_height % 4 == 0) ? 4 : 1;
-    ed::ImageMask mask(image_width / factor, image_height / factor);
-    for (int y = box.y / factor; y < (box.y + box.height + factor - 1) / factor; ++y)
-        for (int x = box.x / factor; x < (box.x + box.width + factor - 1) / factor; ++x)
-            mask.addPoint(cv::Point2i(x, y));
-    return mask;
-}
-
 }  // namespace
 
 
@@ -200,7 +186,14 @@ bool PeopleRecognitionPlugin::srvEdRecognizePeople(const ed_people_recognition_m
             geo::Pose3D sensor_pose = person_pose_tf;
             sensor_pose.R = sensor_pose.R * geo::Matrix3(1, 0, 0, 0, -1, 0, 0, 0, -1);  // optical frame -> geolib
             update_req_->addMeasurement(id_string, ed::MeasurementConstPtr(new ed::Measurement(
-                image, boxMask(box, image->getRGBImage().cols, image->getRGBImage().rows), sensor_pose)));
+                image, ed_people_recognition::boxMask(box, image->getRGBImage().cols, image->getRGBImage().rows),
+                sensor_pose)));
+        }
+        else if (image)
+        {
+            // Without a picture the VLM cannot describe this person (robot.vlm answers unknown)
+            ROS_WARN_STREAM("[ED People Recognition]: " << id_string << " gets no picture ("
+                            << it->body_parts_pose.size() << " trusted keypoints, none inside the image)");
         }
 
 //        std_msgs/Header header
