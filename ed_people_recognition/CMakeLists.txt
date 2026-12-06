@@ -18,7 +18,7 @@ find_package(catkin REQUIRED COMPONENTS
 
 catkin_package(
   INCLUDE_DIRS include
-  LIBRARIES ${PROJECT_NAME}_person_image
+  LIBRARIES ${PROJECT_NAME}_people
   CATKIN_DEPENDS cv_bridge ed ${PROJECT_NAME}_msgs image_geometry image_recognition_msgs people_recognition_msgs rgbd roscpp sensor_msgs
 )
 
@@ -28,17 +28,18 @@ include_directories(
   ${catkin_INCLUDE_DIRS}
 )
 
-add_library(${PROJECT_NAME}_person_image
+add_library(${PROJECT_NAME}_people
+  src/people_in_world.cpp
   src/person_image.cpp
 )
-target_link_libraries(${PROJECT_NAME}_person_image ${catkin_LIBRARIES})
-add_dependencies(${PROJECT_NAME}_person_image ${catkin_EXPORTED_TARGETS})
+target_link_libraries(${PROJECT_NAME}_people ${catkin_LIBRARIES})
+add_dependencies(${PROJECT_NAME}_people ${catkin_EXPORTED_TARGETS})
 
 add_library(${PROJECT_NAME}_plugin
   src/people_recognition_plugin.cpp
 )
 
-target_link_libraries(${PROJECT_NAME}_plugin ${PROJECT_NAME}_person_image ${catkin_LIBRARIES})
+target_link_libraries(${PROJECT_NAME}_plugin ${PROJECT_NAME}_people ${catkin_LIBRARIES})
 add_dependencies(${PROJECT_NAME}_plugin ${catkin_EXPORTED_TARGETS})
 
 # ------------------------------------------------------------------------------------------------
@@ -56,7 +57,7 @@ install(
 )
 
 install(
-  TARGETS ${PROJECT_NAME}_person_image ${PROJECT_NAME}_plugin
+  TARGETS ${PROJECT_NAME}_people ${PROJECT_NAME}_plugin
   ARCHIVE DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION}
   LIBRARY DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION}
   RUNTIME DESTINATION ${CATKIN_GLOBAL_BIN_DESTINATION}
@@ -71,5 +72,8 @@ if (CATKIN_ENABLE_TESTING)
   catkin_add_catkin_lint_test("-W2 --ignore HEADER_OUTSIDE_PACKAGE_INCLUDE_PATH")
 
   catkin_add_gtest(test_person_image test/test_person_image.cpp)
-  target_link_libraries(test_person_image ${PROJECT_NAME}_person_image ${catkin_LIBRARIES})
+  target_link_libraries(test_person_image ${PROJECT_NAME}_people ${catkin_LIBRARIES})
+
+  catkin_add_gtest(test_people_in_world test/test_people_in_world.cpp)
+  target_link_libraries(test_people_in_world ${PROJECT_NAME}_people ${catkin_LIBRARIES})
 endif()

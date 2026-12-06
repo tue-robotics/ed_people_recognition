@@ -1,4 +1,5 @@
 #include "ed_people_recognition/people_recognition_plugin.h"
+#include "ed_people_recognition/people_in_world.h"
 #include "ed_people_recognition/person_image.h"
 
 #include <cv_bridge/cv_bridge.h>
@@ -165,15 +166,7 @@ bool PeopleRecognitionPlugin::srvEdRecognizePeople(const ed_people_recognition_m
     // get_entity_info then gives their picture, e.g. for a vision-language model (LLM_PLANNING_DISCUSSION.md 37q)
     rgbd::ImagePtr image = res_3d.people.empty() ? rgbd::ImagePtr() : toRgbdImage(req);
 
-    for (auto it = world_->begin(); it != world_->end(); ++it)
-    {
-        const ed::EntityConstPtr& e = *it;
-        if (e)
-        {
-            if (e->hasType("unknown_person"))
-                update_req_->removeEntity(e->id());
-        }
-    }
+    ed_people_recognition::removeUnknownPeople(*world_, *update_req_);
 
     for (auto it = res_3d.people.cbegin(); it != res_3d.people.cend(); ++it)
     {
@@ -191,19 +184,7 @@ bool PeopleRecognitionPlugin::srvEdRecognizePeople(const ed_people_recognition_m
             continue;
         }
 
-        std::string id_string;
-        if (!it->name.empty())
-        {
-            id_string = it->name;
-            update_req_->setType(id_string, id_string);
-        }
-        else
-        {
-            id_string = ed::Entity::generateID().str();
-            update_req_->setType(id_string, "unknown_person");
-        }
-
-        update_req_->setType(id_string, "person");
+        std::string id_string = ed_people_recognition::addPerson(*update_req_, it->name);
 
         // Convert position to
         geo::Pose3D person_pose = geo::Pose3D::identity();
