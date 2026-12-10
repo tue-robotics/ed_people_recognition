@@ -1,5 +1,8 @@
 #include "ed_people_recognition/person_image.h"
 
+#include <ed/measurement.h>
+#include <rgbd/image.h>
+
 #include <gtest/gtest.h>
 
 #include <set>
@@ -7,6 +10,7 @@
 
 using ed_people_recognition::boxMask;
 using ed_people_recognition::personImageBox;
+using ed_people_recognition::personMeasurement;
 
 image_recognition_msgs::Recognition part(int x, int y, int width = 0, int height = 0)
 {
@@ -104,6 +108,27 @@ TEST(BoxMask, ABoxAtTheCornerStaysInsideTheImage)
 {
     cv::Rect box(630, 470, 10, 10);
     expectCovers(pixels(boxMask(box, 640, 480), 640), box, 640, 480);
+}
+
+TEST(PersonMeasurement, TheImageMaskedByTheKeypointBoxFromTheCamerasPose)
+{
+    rgbd::ImagePtr image(new rgbd::Image);
+    image->setRGBImage(cv::Mat(480, 640, CV_8UC3, cv::Scalar(0, 0, 0)));
+    geo::Pose3D camera(1, 2, 1.2);
+    ed::MeasurementConstPtr measurement = personMeasurement(image, {part(100, 50), part(180, 400)}, camera, 0.1, 8);
+    ASSERT_TRUE(measurement);
+    EXPECT_EQ(image, measurement->image());
+    EXPECT_EQ(camera.t, measurement->sensorPose().t);
+    expectCovers(pixels(measurement->imageMask(), 640), cv::Rect(92, 15, 96, 420), 640, 480);
+}
+
+TEST(PersonMeasurement, NoneWithoutAnImageOrWithoutAKeypointInIt)
+{
+    rgbd::ImagePtr image(new rgbd::Image);
+    image->setRGBImage(cv::Mat(480, 640, CV_8UC3, cv::Scalar(0, 0, 0)));
+    EXPECT_FALSE(personMeasurement(rgbd::ImagePtr(), {part(100, 50)}, geo::Pose3D::identity(), 0.1, 8));
+    EXPECT_FALSE(personMeasurement(image, {part(700, 500)}, geo::Pose3D::identity(), 0.1, 8));
+    EXPECT_FALSE(personMeasurement(image, {}, geo::Pose3D::identity(), 0.1, 8));
 }
 
 int main(int argc, char** argv)

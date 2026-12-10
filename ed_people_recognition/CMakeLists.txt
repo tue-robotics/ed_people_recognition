@@ -5,7 +5,6 @@ add_compile_options(-Wall -Werror=all)
 add_compile_options(-Wextra -Werror=extra)
 
 find_package(catkin REQUIRED COMPONENTS
-  cv_bridge
   ed
   ${PROJECT_NAME}_msgs
   image_geometry
@@ -19,7 +18,7 @@ find_package(catkin REQUIRED COMPONENTS
 catkin_package(
   INCLUDE_DIRS include
   LIBRARIES ${PROJECT_NAME}_people
-  CATKIN_DEPENDS cv_bridge ed ${PROJECT_NAME}_msgs image_geometry image_recognition_msgs people_recognition_msgs rgbd roscpp sensor_msgs
+  CATKIN_DEPENDS ed ${PROJECT_NAME}_msgs image_geometry image_recognition_msgs people_recognition_msgs rgbd roscpp sensor_msgs
 )
 
 include_directories(

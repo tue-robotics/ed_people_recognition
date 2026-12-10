@@ -2,8 +2,11 @@
 #define ED_PEOPLE_RECOGNITION_PERSON_IMAGE_H_
 
 #include <ed/mask.h>
+#include <ed/types.h>
+#include <geolib/datatypes.h>
 #include <image_recognition_msgs/Recognition.h>
 #include <opencv2/core.hpp>
+#include <rgbd/types.h>
 
 #include <vector>
 
@@ -40,6 +43,24 @@ bool personImageBox(const std::vector<image_recognition_msgs::Recognition>& body
  * @return the mask; it covers the whole box, rounded out to the mask's blocks
  */
 ed::ImageMask boxMask(const cv::Rect& box, int image_width, int image_height);
+
+/**
+ * @brief A person's measurement: the camera image, masked by the box of their keypoints (personImageBox, boxMask), seen
+ * from the camera's pose. ED's get_entity_info then gives the person's picture.
+ *
+ * Example: a 640 x 480 image and keypoints at (100, 50) and (180, 400) -> the image with the mask of cv::Rect(92, 15,
+ * 96, 420); no keypoint inside the image -> nullptr
+ *
+ * @param image the camera image; nullptr when the images could not be converted
+ * @param body_parts the person's body parts (Person3D::body_parts_pose), each with its region in the image
+ * @param sensor_pose the camera's pose, in geolib's camera convention
+ * @param margin margin on every side of the keypoints' box, as a part of its width or height
+ * @param min_margin_pixels the margin is at least this many pixels
+ * @return the measurement; nullptr without an image or without a box: the person then gets no picture
+ */
+ed::MeasurementConstPtr personMeasurement(const rgbd::ImageConstPtr& image,
+                                          const std::vector<image_recognition_msgs::Recognition>& body_parts,
+                                          const geo::Pose3D& sensor_pose, double margin, int min_margin_pixels);
 
 }  // namespace ed_people_recognition
 

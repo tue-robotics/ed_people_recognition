@@ -2,7 +2,6 @@
 #include "ed_people_recognition/people_in_world.h"
 #include "ed_people_recognition/person_image.h"
 
-#include <cv_bridge/cv_bridge.h>
 #include <ed/entity.h>
 #include <ed/mask.h>
 #include <ed/measurement.h>
@@ -20,7 +19,7 @@
 
 #include <image_geometry/pinhole_camera_model.h>
 #include <rgbd/image.h>
-#include <sensor_msgs/image_encodings.h>
+#include <rgbd/ros/conversions.h>
 
 namespace
 {
@@ -30,27 +29,20 @@ const double PERSON_IMAGE_MARGIN = 0.1;
 const int PERSON_IMAGE_MARGIN_PIXELS = 8;
 
 /**
- * @brief The request's camera images as an rgbd::Image, for the people's measurements; nullptr when they cannot be
- * converted (then the people get no measurement, the rest of the request is not affected).
+ * @brief The request's camera images as an rgbd::Image, for the people's measurements (rgbd's own conversion); nullptr
+ * when they cannot be converted (then the people get no measurement, the rest of the request is not affected).
  */
 rgbd::ImagePtr toRgbdImage(const ed_people_recognition_msgs::EdRecognizePeople::Request& req)
 {
-    try
+    image_geometry::PinholeCameraModel cam_model;
+    cam_model.fromCameraInfo(req.camera_info_depth);
+    rgbd::ImagePtr image(new rgbd::Image);
+    if (!rgbd::convert(req.image_rgb, req.image_depth, cam_model, *image))
     {
-        cv::Mat rgb = cv_bridge::toCvCopy(req.image_rgb, sensor_msgs::image_encodings::BGR8)->image;
-        cv::Mat depth = cv_bridge::toCvCopy(req.image_depth)->image;
-        if (depth.type() == CV_16UC1)  // millimetres -> metres, as rgbd keeps depth
-            depth.convertTo(depth, CV_32FC1, 0.001);
-        image_geometry::PinholeCameraModel cam_model;
-        cam_model.fromCameraInfo(req.camera_info_depth);
-        return rgbd::ImagePtr(new rgbd::Image(rgb, depth, cam_model, req.image_rgb.header.frame_id,
-                                              req.image_rgb.header.stamp.toSec()));
-    }
-    catch (const std::exception& e)
-    {
-        ROS_ERROR_STREAM("[ED People Recognition]: the camera images cannot be kept with the people: " << e.what());
+        ROS_ERROR_STREAM("[ED People Recognition]: the camera images cannot be kept with the people");
         return rgbd::ImagePtr();
     }
+    return image;
 }
 
 }  // namespace
@@ -181,15 +173,13 @@ bool PeopleRecognitionPlugin::srvEdRecognizePeople(const ed_people_recognition_m
 
         update_req_->setPose(id_string, person_pose);
 
-        cv::Rect box;
-        if (image && ed_people_recognition::personImageBox(it->body_parts_pose, image->getRGBImage().cols, image->getRGBImage().rows,
-                                    PERSON_IMAGE_MARGIN, PERSON_IMAGE_MARGIN_PIXELS, box))
+        geo::Pose3D sensor_pose = person_pose_tf;
+        sensor_pose.R = sensor_pose.R * geo::Matrix3(1, 0, 0, 0, -1, 0, 0, 0, -1);  // optical frame -> geolib
+        ed::MeasurementConstPtr measurement = ed_people_recognition::personMeasurement(
+            image, it->body_parts_pose, sensor_pose, PERSON_IMAGE_MARGIN, PERSON_IMAGE_MARGIN_PIXELS);
+        if (measurement)
         {
-            geo::Pose3D sensor_pose = person_pose_tf;
-            sensor_pose.R = sensor_pose.R * geo::Matrix3(1, 0, 0, 0, -1, 0, 0, 0, -1);  // optical frame -> geolib
-            update_req_->addMeasurement(id_string, ed::MeasurementConstPtr(new ed::Measurement(
-                image, ed_people_recognition::boxMask(box, image->getRGBImage().cols, image->getRGBImage().rows),
-                sensor_pose)));
+            update_req_->addMeasurement(id_string, measurement);
         }
         else if (image)
         {

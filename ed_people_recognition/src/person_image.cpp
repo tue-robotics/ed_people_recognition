@@ -1,5 +1,8 @@
 #include "ed_people_recognition/person_image.h"
 
+#include <ed/measurement.h>
+#include <rgbd/image.h>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -47,6 +50,19 @@ ed::ImageMask boxMask(const cv::Rect& box, int image_width, int image_height)
         for (int x = box.x / factor; x < (box.x + box.width + factor - 1) / factor; ++x)
             mask.addPoint(cv::Point2i(x, y));
     return mask;
+}
+
+ed::MeasurementConstPtr personMeasurement(const rgbd::ImageConstPtr& image,
+                                          const std::vector<image_recognition_msgs::Recognition>& body_parts,
+                                          const geo::Pose3D& sensor_pose, double margin, int min_margin_pixels)
+{
+    if (!image)
+        return ed::MeasurementConstPtr();
+    int width = image->getRGBImage().cols, height = image->getRGBImage().rows;
+    cv::Rect box;
+    if (!personImageBox(body_parts, width, height, margin, min_margin_pixels, box))
+        return ed::MeasurementConstPtr();
+    return ed::MeasurementConstPtr(new ed::Measurement(image, boxMask(box, width, height), sensor_pose));
 }
 
 }  // namespace ed_people_recognition
