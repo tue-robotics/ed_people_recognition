@@ -149,7 +149,9 @@ bool PeopleRecognitionPlugin::srvEdRecognizePeople(const ed_people_recognition_m
     ROS_DEBUG_STREAM("[ED People Recognition]: received recognition of " << res_3d.people.size() << " people");
 
     // Each person keeps the camera image, masked by the box of their keypoints, as their measurement: ED's
-    // get_entity_info then gives their picture, e.g. for a vision-language model (LLM_PLANNING_DISCUSSION.md 37q)
+    // get_entity_info then gives their picture, e.g. for a vision-language model (LLM_PLANNING_DISCUSSION.md 37q).
+    // The whole image, not a crop: the VLM's context and marked views need what is around the person. The people of
+    // one detection share it, and it goes with the unknown people at the next detection (about 2 MB at 640 x 480).
     rgbd::ImagePtr image = res_3d.people.empty() ? rgbd::ImagePtr() : toRgbdImage(req);
 
     ed_people_recognition::removeUnknownPeople(*world_, *update_req_);
