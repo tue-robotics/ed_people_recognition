@@ -29,6 +29,7 @@ include_directories(
 
 add_library(${PROJECT_NAME}_people
   src/people_in_world.cpp
+  src/person_data.cpp
   src/person_image.cpp
 )
 target_link_libraries(${PROJECT_NAME}_people ${catkin_LIBRARIES})
@@ -75,4 +76,7 @@ if (CATKIN_ENABLE_TESTING)
 
   catkin_add_gtest(test_people_in_world test/test_people_in_world.cpp)
   target_link_libraries(test_people_in_world ${PROJECT_NAME}_people ${catkin_LIBRARIES})
+
+  catkin_add_gtest(test_person_data test/test_person_data.cpp)
+  target_link_libraries(test_person_data ${PROJECT_NAME}_people ${catkin_LIBRARIES})
 endif()
