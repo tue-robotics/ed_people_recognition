@@ -56,6 +56,9 @@ private:
 
     ros::CallbackQueue cb_queue_;
 
+    //! Seconds to wait for the camera's transform at the image's time (parameter tf_timeout)
+    double tf_timeout_ = 0.5;
+
     const ed::WorldModel* world_;
     ed::UpdateRequest* update_req_;
 

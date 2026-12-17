@@ -83,6 +83,8 @@ void PeopleRecognitionPlugin::configure(tue::Configuration config)
     {
         ROS_WARN("[ED People Recognition]: %s does not (yet) exist", people_recognition_3d_srv_name.c_str());
     }
+
+    config.value("tf_timeout", tf_timeout_, tue::config::OPTIONAL);
 }
 
 // ----------------------------------------------------------------------------------------------------
@@ -131,24 +133,30 @@ bool PeopleRecognitionPlugin::srvEdRecognizePeople(const ed_people_recognition_m
     // one detection share it, and it goes with the unknown people at the next detection (about 2 MB at 640 x 480).
     rgbd::ImagePtr image = res_3d.people.empty() ? rgbd::ImagePtr() : toRgbdImage(req);
 
-    ed_people_recognition::removeUnknownPeople(*world_, *update_req_);
-
-    for (auto it = res_3d.people.cbegin(); it != res_3d.people.cend(); ++it)
+    // The people of one detection share the camera image's time and frame: one transform for all of them, looked up
+    // before anything changes in the world model. Without it the detection fails, and says so (37t): its people cannot
+    // be placed, and the unknown people of the detection before stay, instead of "nobody here".
+    geo::Pose3D person_pose_tf = geo::Pose3D::identity();
+    if (!res_3d.people.empty())
     {
-        geo::Pose3D person_pose_tf = geo::Pose3D::identity();
-        // Try to transform before doing anything. So there are no people with missing attributes.
         try
         {
-            geometry_msgs::TransformStamped transform = tf_buffer_->lookupTransform("map", it->header.frame_id, it->header.stamp);
-
+            geometry_msgs::TransformStamped transform = tf_buffer_->lookupTransform(
+                "map", req.image_rgb.header.frame_id, req.image_rgb.header.stamp, ros::Duration(tf_timeout_));
             geo::convert(transform.transform, person_pose_tf);
         }
         catch(const tf2::TransformException& ex)
         {
-            ROS_ERROR_STREAM("[ED People Recognition]: Could not get transform to map" << ex.what());
-            continue;
+            ROS_ERROR_STREAM("[ED People Recognition]: no transform of the camera image to map: " << ex.what());
+            res.success = false;
+            return true;
         }
+    }
 
+    ed_people_recognition::removeUnknownPeople(*world_, *update_req_);
+
+    for (auto it = res_3d.people.cbegin(); it != res_3d.people.cend(); ++it)
+    {
         std::string id_string = ed_people_recognition::addPerson(*update_req_, it->name);
 
         // Convert position to
